@@ -2,6 +2,7 @@
 AI Student Performance Predictor - Interactive Dashboard
 Run:  streamlit run app.py
 """
+from pathlib import Path
 import numpy as np, pandas as pd, plotly.graph_objects as go, plotly.express as px, streamlit as st
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
@@ -17,9 +18,36 @@ border:1px solid #00D4FF55;margin-bottom:14px}
 .tip{padding:10px 14px;border-left:4px solid #00D4FF;background:#151C33;border-radius:8px;margin:6px 0}
 </style>""", unsafe_allow_html=True)
 
+def make_data(n=600):
+    """Fallback: regenerate the dataset if the CSV is not found (e.g. on cloud deploy)."""
+    rng = np.random.default_rng(42)
+    study = np.clip(rng.normal(3.5, 1.5, n), 0.5, 8).round(1)
+    attend = np.clip(rng.normal(80, 12, n), 40, 100).round(0)
+    prev = np.clip(rng.normal(65, 14, n), 20, 100).round(0)
+    sleep = np.clip(rng.normal(6.8, 1.2, n), 3, 10).round(1)
+    assign = np.clip(rng.normal(75, 15, n), 20, 100).round(0)
+    internet = rng.choice(["Yes", "No"], n, p=[0.8, 0.2])
+    tuition = rng.choice(["Yes", "No"], n, p=[0.4, 0.6])
+    gender = rng.choice(["Male", "Female"], n)
+    score = (6*study + 0.25*attend + 0.3*prev + 1.2*sleep + 0.15*assign
+             + np.where(tuition == "Yes", 3, 0) + np.where(internet == "Yes", 2, 0)
+             - 26 + rng.normal(0, 4, n))
+    score = np.clip(score, 0, 100).round(1)
+    d = pd.DataFrame({"Gender": gender, "StudyHoursPerDay": study, "AttendancePercent": attend,
+        "PreviousScore": prev, "SleepHours": sleep, "AssignmentScore": assign,
+        "InternetAccess": internet, "ExtraTuition": tuition, "FinalScore": score})
+    d["Result"] = np.where(d.FinalScore >= 40, "Pass", "Fail")
+    return d
+
 @st.cache_data
 def load():
-    return pd.read_csv("data/student_data.csv")
+    here = Path(__file__).resolve().parent
+    for p in [here / "data" / "student_data.csv", here / "student_data.csv", Path("data/student_data.csv")]:
+        if p.exists():
+            return pd.read_csv(p)
+    for p in here.rglob("student_data.csv"):
+        return pd.read_csv(p)
+    return make_data()
 
 @st.cache_resource
 def train(df):
